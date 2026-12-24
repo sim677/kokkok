@@ -694,7 +694,7 @@ const GAMES={stack,flap,hop,catch:catchG,rope,swing,zig,pick,rocket,jump,archer,
 
 // ---------- 진행 ----------
 function step(dt){
-  time+=dt;shake*=Math.exp(-dt*12);
+  time+=dt;shake*=Math.exp(-dt*12);if(ask)return;
   if(adFake){adFake.t+=dt;if(adFake.t>2.5){const d=adFake.done;adFake=null;d(true);}return;}
   if(stop>0){const u=Math.min(stop,dt);stop-=u;dt-=u;if(stop>1e-6)return;stop=0;if(buffered){buffered=false;if(scr==='play'&&!G.dead)GAMES[cur].tap();}}
   for(const p of bits){p.t+=dt;p.vy+=700*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*7;}bits=bits.filter(p=>p.t<p.l);
@@ -716,7 +716,7 @@ function draw(){
   for(const b of bits){c.save();c.globalAlpha=Math.min(1,(b.l-b.t)*4);c.translate(b.x,b.y);c.rotate(b.r);c.fillStyle=b.c;c.fillRect(-b.s/2,-b.s/2,b.s,b.s*.7);c.restore();}
   for(const p of pops){const z=1+Math.max(0,.1-p.a)*5;c.globalAlpha=1-(p.a/.65)**3;text(p.t,p.x,p.y-p.a*30,p.size*z,p.col);c.globalAlpha=1;}
   if(scr==='result')result();
-  c.restore();drawWipe();
+  askDraw();c.restore();drawWipe();
   if(cd>0&&scr==='play'){const k=1-(cd/.5)%1;c.globalAlpha=Math.min(1,(1-k)*3);text(String(Math.ceil(cd/.5)),195,LH*.4,90+k*40,YEL,{line:14});c.globalAlpha=1;}
   if(adFake){c.fillStyle='#2a2140';c.fillRect(0,0,LW,LH);text('광고 자리 (시험용)',195,LH*.45,26,WHITE);text(Math.max(1,Math.ceil(2.5-adFake.t))+'초',195,LH*.45+44,22,YEL);}
 }
@@ -877,10 +877,19 @@ function result(){
 // ---------- 입력 ----------
 function act(){if(G.dead)return;if(G.pick){if(time-G.pickAt<.5)return;const p=G.pick[clamp(Math.floor((tapX-15)/122),0,2)];p[1](G);G.note=p[0]+'!';G.noteT=1.2;G.pick=null;cd=1;sPerfect(4);return;}fresh=false;if(stop>0)buffered=true;else GAMES[cur].tap();}
 let tapX=195,tapY=0;
+let ask=null,leaving=false;
+function askDraw(){if(!ask)return;btns.push({x:-20,y:-20,w:LW+40,h:LH+40,fn:()=>{}});c.fillStyle='rgba(58,43,82,.6)';c.fillRect(-20,-20,LW+40,LH+40);const y=LH*.5-110,a=ask;
+  box(45,y+7,300,210,28,INK);box(45,y,300,210,28,WHITE,5);animal(save.char,195,y+58,21,{sad:true});text(a.t,195,y+84,20,INK,{line:0});if(a.s)text(a.s,195,y+110,14,'#8b7ba6',{line:0});
+  button(60,y+132,130,56,'#cfc3e6',()=>{ask=null;a.yes();},()=>text(a.y,125,y+161,20,WHITE));button(200,y+132,130,56,MINT,()=>{ask=null;},()=>text(a.n,265,y+161,20,WHITE));}
+const guard=()=>{try{if(!history.state||history.state.k!==1)history.pushState({k:1},'');}catch(e){}};
+addEventListener('popstate',()=>{if(leaving)return;guard();if(ask){ask=null;return;}if(wipe||adFake)return;
+  if(scr==='menu'||scr==='attend')ask={t:'게임을 종료하시겠습니까?',y:'종료',n:'취소',yes:()=>{leaving=true;history.go(-2);setTimeout(()=>{try{window.close();}catch(e){}leaving=false;},500);}};
+  else if(scr==='play'&&!G.dead)ask={t:'게임을 그만하시겠습니까?',s:'이번 판 기록은 저장되지 않습니다',y:'나가기',n:'계속하기',yes:()=>{battle=null;go(()=>{scr='menu';});}};
+  else{battle=null;go(()=>{scr='menu';});}});
 function down(x,y){
   if(wipe||adFake||(cd>0&&scr==='play'))return;
   tapX=x;tapY=y;
-  if(scr==='play'){act();return;}
+  if(scr==='play'&&!ask){act();return;}
   if(scr==='result'&&time-resAt<.35)return;
   for(let i=btns.length-1;i>=0;i--){const b=btns[i];if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){press=b;sBtn();return;}}
 }
@@ -888,7 +897,7 @@ function up(x,y){const b=press;press=null;if(b&&!wipe&&x>=b.x-10&&x<=b.x+b.w+10&
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/K,(e.clientY-r.top)/K];};
 let last=null;
 function tick(){const n=performance.now();if(last!==null)step(Math.min((n-last)/1000,.05));last=n;}
-addEventListener('pointerdown',e=>{e.preventDefault();audio();tick();down(...at(e));});
+addEventListener('pointerdown',e=>{e.preventDefault();guard();audio();tick();down(...at(e));});
 addEventListener('pointerup',e=>{audio();up(...at(e));});
 addEventListener('pointercancel',()=>{press=null;});
 addEventListener('keydown',e=>{if(e.repeat||wipe)return;audio();tick();
